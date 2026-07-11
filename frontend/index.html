@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple RAG System</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="container">
+
+    <!-- Left Panel -->
+    <div class="sidebar">
+
+        <h2>RAG System</h2>
+
+        <div class="card">
+
+            <h3>Upload Document</h3>
+
+            <input
+                type="file"
+                id="fileInput"
+                accept=".txt,.pdf,.doc,.docx"
+            >
+
+            <button id="uploadBtn">
+                Upload
+            </button>
+
+        </div>
+
+
+        <div class="card">
+
+            <h3>Knowledge Base</h3>
+
+            <div id="documentList">
+
+                <!-- Documents will be inserted here -->
+
+            </div>
+
+        </div>
+
+
+        <div class="card">
+
+            <h3>Backend Status</h3>
+
+            <p id="status">
+                Checking...
+            </p>
+
+        </div>
+
+    </div>
+
+
+
+    <!-- Right Panel -->
+    <div class="main">
+
+        <div class="chat-header">
+
+            <h2>Chat</h2>
+
+        </div>
+
+
+        <div id="chatBox">
+
+            <div class="message ai">
+                Hello! Upload your documents first, then ask me questions.
+            </div>
+
+        </div>
+
+
+        <div class="input-area">
+
+            <textarea
+                id="question"
+                placeholder="Ask something..."
+            ></textarea>
+
+            <button id="sendBtn">
+                Send
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<script src="script.js"></script>
+
+</body>
+</html>
