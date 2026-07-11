@@ -1,0 +1,9 @@
+# Ignore Python compilation caches
+__pycache__/
+*.pyc
+
+# Ignore local data/vector database pickles
+*.pkl
+
+# Optional: Ignore environment variable files if you created one earlier
+.env
