@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能文档 RAG 系统 - 文件拖拽版</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+    <header class="bg-white border-b border-slate-200 py-4 px-6 sticky top-0 z-10 shadow-xs">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-blue-600 text-white p-2 rounded-lg font-bold text-lg shadow-sm">RAG</div>
+                <div>
+                    <h1 class="font-bold text-lg text-slate-900">智能文档 RAG 系统</h1>
+                    <p class="text-xs text-slate-500">支持纯文本/PDF/Word 文件自动向量化检索</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-4">
+                <button onclick="checkHealth()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-md transition border border-slate-200">
+                    检查状态
+                </button>
+                <div id="healthStatus" class="text-xs flex items-center space-x-1 text-slate-400">
+                    <span class="w-2 h-2 rounded-full bg-slate-300 inline-block"></span>
+                    <span>未检测</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+        
+        <section class="lg:col-span-5 flex flex-col space-y-6">
+            <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5">
+                <h2 class="text-sm font-semibold text-slate-900 mb-4 flex items-center">
+                    <span class="w-1.5 h-4 bg-blue-600 rounded-sm mr-2"></span>导入外部文档到知识库
+                </h2>
+                
+                <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-blue-500 transition bg-slate-50 cursor-pointer mb-4"
+                     onclick="document.getElementById('fileInput').click()"
+                     ondragover="event.preventDefault(); this.classList.add('border-blue-500', 'bg-blue-50')"
+                     ondragleave="this.classList.remove('border-blue-500', 'bg-blue-50')"
+                     ondrop="handleFileDrop(event)">
+                    <p class="text-xs text-slate-500 font-medium">支持拖拽 PDF、Word、TXT 文件到此处</p>
+                    <p class="text-[11px] text-slate-400 mt-1">或者点击区域浏览选择文件文件</p>
+                    <input type="file" id="fileInput" class="hidden" accept=".pdf,.docx,.doc,.txt" onchange="handleFileSelect(event)">
+                    <div id="selectedFileName" class="mt-2 text-xs text-blue-600 font-semibold truncate hidden"></div>
+                </div>
+
+                <div class="text-center text-xs text-slate-400 my-2">—— 或者输入纯文本 ——</div>
+
+                <div class="space-y-4 mt-2">
+                    <div>
+                        <input type="text" id="docName" placeholder="文本标题 (可选)" 
+                            class="w-full text-sm px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 transition">
+                    </div>
+                    <div>
+                        <textarea id="docContent" rows="4" placeholder="在此粘贴需要向量化的知识片段内容..." 
+                            class="w-full text-sm px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 transition resize-none"></textarea>
+                    </div>
+                    <button onclick="submitData()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg text-sm transition shadow-xs cursor-pointer">
+                        开始解析并构建向量索引
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 flex-1 flex flex-col min-h-[250px]">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-sm font-semibold text-slate-900 flex items-center">
+                        <span class="w-1.5 h-4 bg-emerald-500 rounded-sm mr-2"></span>已加载的向量空间
+                    </h2>
+                    <button onclick="refreshDocList()" class="text-xs text-blue-600 hover:text-blue-700 font-medium">刷新</button>
+                </div>
+                <div id="docList" class="space-y-2 overflow-y-auto max-h-[300px] custom-scrollbar flex-1 pr-1">
+                    <p class="text-xs text-slate-400 text-center py-8">暂无数据，请在上方添加或拖入文档</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="lg:col-span-7 flex flex-col bg-white rounded-xl shadow-xs border border-slate-200 p-5 min-h-[600px]">
+            <h2 class="text-sm font-semibold text-slate-900 mb-4 flex items-center border-b border-slate-100 pb-3">
+                <span class="w-1.5 h-4 bg-purple-600 rounded-sm mr-2"></span>大模型全库自动化语义检索对话
+            </h2>
+
+            <div class="mb-4 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">System Instruction (系统提示词控制)</label>
+                <input type="text" id="systemInstruction" value="你是一个精确的文档分析助手。请严格基于给定的参考片段回答问题。如果不知道，请回答‘文档中未提及’。" 
+                    class="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-md focus:outline-none focus:border-purple-500">
+            </div>
+
+            <div class="flex-1 bg-slate-950 text-slate-100 rounded-xl p-4 font-mono text-sm overflow-y-auto mb-4 min-h-[250px] max-h-[400px] custom-scrollbar whitespace-pre-wrap" id="chatOutput">====== 系统空闲。输入问题后，系统会自动对全库文档进行语义关联度计算 ======</div>
+
+            <div class="flex items-center space-x-2">
+                <input type="text" id="userPrompt" placeholder="在这里直接对你上传的所有文档提问..." 
+                    class="flex-1 text-sm px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-purple-500 shadow-inner"
+                    onkeydown="if(event.key === 'Enter') startChatStream()">
+                <button onclick="startChatStream()" id="sendBtn" class="bg-purple-600 hover:bg-purple-700 text-white font-medium px-5 py-3 rounded-xl text-sm transition shadow-md cursor-pointer flex items-center space-x-1">
+                    <span>发送</span>
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-400">
+        后端服务地址：<code class="bg-slate-100 px-1 py-0.5 rounded text-slate-600">http://127.0.0.1:8000</code>
+    </footer>
+
+    <script>
+        const API_BASE = "http://127.0.0.1:8000";
+        let targetFile = null;
+
+        function handleFileDrop(e) {
+            e.preventDefault();
+            const zone = document.getElementById('dropZone');
+            zone.classList.remove('border-blue-500', 'bg-blue-50');
+            
+            if (e.dataTransfer.files.length > 0) {
+                bindFile(e.dataTransfer.files[0]);
+            }
+        }
+
+        function handleFileSelect(e) {
+            if (e.target.files.length > 0) {
+                bindFile(e.target.files[0]);
+            }
+        }
+
+        function bindFile(file) {
+            targetFile = file;
+            const nameIndicator = document.getElementById('selectedFileName');
+            nameIndicator.textContent = `已锁定的实体文件: ${file.name} (${(file.size/1024).toFixed(1)} KB)`;
+            nameIndicator.classList.remove('hidden');
+            // 锁定文本输入，促使用户使用文件上传
+            document.getElementById('docContent').disabled = true;
+            document.getElementById('docContent').placeholder = "已绑定外部物理文件，纯文本区域已锁定";
+        }
+
+        // 统一的数据提交中心
+        async function submitData() {
+            const formData = new FormData();
+            
+            if (targetFile) {
+                formData.append('file', targetFile);
+            } else {
+                const content = document.getElementById("docContent").value;
+                const doc_name = document.getElementById("docName").value || null;
+                if (!content || content.length < 10) {
+                    alert("提示：纯文本提交内容至少需要 10 个字符！");
+                    return;
+                }
+                formData.append('content', content);
+                if(doc_name) formData.append('doc_name', doc_name);
+            }
+
+            try {
+                const res = await fetch(`${API_BASE}/api/docs/add`, {
+                    method: "POST",
+                    body: formData // 使用 FormData 格式传输以支持二进制文件
+                });
+                
+                if (!res.ok) {
+                    const errData = await res.json();
+                    alert("构建失败: " + JSON.stringify(errData.detail));
+                    return;
+                }
+
+                alert("向量数据构建成功！");
+                clearInputs();
+                refreshDocList();
+                checkHealth();
+            } catch (err) {
+                alert("请求异常，请检查服务状态。");
+            }
+        }
+
+        function clearInputs() {
+            targetFile = null;
+            document.getElementById('selectedFileName').classList.add('hidden');
+            document.getElementById("docContent").value = "";
+            document.getElementById("docContent").disabled = false;
+            document.getElementById('docContent').placeholder = "在此粘贴需要向量化的知识片段内容...";
+            document.getElementById("docName").value = "";
+            document.getElementById("fileInput").value = "";
+        }
+
+        async function checkHealth() {
+            const statusDiv = document.getElementById("healthStatus");
+            try {
+                const res = await fetch(`${API_BASE}/api/health`);
+                const data = await res.json();
+                if (data.status === "healthy") {
+                    statusDiv.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span><span class="text-emerald-600 font-medium">服务正常 (文档块: ${data.cached_docs_count})</span>`;
+                }
+            } catch (err) {
+                statusDiv.innerHTML = `<span class="w-2 h-2 rounded-full bg-red-500 inline-block"></span><span class="text-red-600 font-medium">连不上后端</span>`;
+            }
+        }
+
+async function refreshDocList() {
+            const docListContainer = document.getElementById("docList");
+            try {
+                const res = await fetch(`${API_BASE}/api/docs/list`);
+                const data = await res.json();
+                
+                if (data.total_count === 0) {
+                    docListContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">暂无数据</p>`;
+                    return;
+                }
+
+                // 替换下面这一段：增加了右上角的删除按钮
+                docListContainer.innerHTML = data.documents.map(doc => `
+                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg text-left relative group">
+                        <button onclick="deleteDoc('${doc.doc_name}')" class="absolute top-2 right-2 text-gray-400 hover:text-red-500 font-bold text-sm cursor-pointer transition" title="删除该文档的所有片段">
+                            ×
+                        </button>
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-[10px] font-mono font-bold bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">${doc.doc_id}</span>
+                            <span class="text-[10px] text-emerald-600 font-medium mr-4">● 已入库</span>
+                        </div>
+                        <div class="text-xs font-semibold text-slate-700 truncate pr-4">${doc.doc_name}</div>
+                        <div class="text-[11px] text-slate-500 truncate mt-0.5">${doc.content_preview}</div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                docListContainer.innerHTML = `<p class="text-xs text-red-500 text-center py-8">列表加载错误</p>`;
+            }
+        }
+
+        // 新增：前端调用后端的删除网络请求函数
+        async function deleteDoc(docName) {
+            // 因为你的切片名字叫 "xxx.pdf (片段 1)"，我们只需要截取前面的原始文件名
+            const originalName = docName.split(" (片段")[0];
+            
+            if (!confirm(`确定要彻底删除文档【${originalName}】及其所有关联的向量片段吗？`)) {
+                return;
+            }
+            
+            try {
+                const res = await fetch(`${API_BASE}/api/docs/delete/${encodeURIComponent(originalName)}`, {
+                    method: "DELETE"
+                });
+                
+                if (res.ok) {
+                    alert("文档及向量片段已安全卸载！");
+                    refreshDocList(); // 重新刷新左侧列表
+                    checkHealth();    // 刷新头部总数
+                } else {
+                    const err = await res.json();
+                    alert("删除失败: " + err.detail);
+                }
+            } catch (e) {
+                alert("网络异常，删除失败");
+            }
+        }
+
+        async function startChatStream() {
+            const prompt = document.getElementById("userPrompt").value;
+            const system_instruction = document.getElementById("systemInstruction").value;
+            const outputBox = document.getElementById("chatOutput");
+            const sendBtn = document.getElementById("sendBtn");
+
+            if (!prompt.trim()) return;
+
+            outputBox.textContent = "【系统】执行向量检索中...\n";
+            sendBtn.disabled = true;
+            sendBtn.classList.add("opacity-50", "cursor-not-allowed");
+
+            try {
+                const response = await fetch(`${API_BASE}/api/chat/stream`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ prompt, system_instruction })
+                });
+
+                if (!response.ok) {
+                    outputBox.textContent += `\n【连接异常】`;
+                    resetSendButton();
+                    return;
+                }
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder("utf-8");
+                outputBox.textContent = ""; 
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    outputBox.textContent += decoder.decode(value, { stream: true });
+                    outputBox.scrollTop = outputBox.scrollHeight;
+                }
+            } catch (err) {
+                outputBox.textContent += `\n【网络异常】`;
+            } finally {
+                resetSendButton();
+            }
+        }
+
+        function resetSendButton() {
+            document.getElementById("sendBtn").disabled = false;
+            document.getElementById("sendBtn").classList.remove("opacity-50", "cursor-not-allowed");
+            document.getElementById("userPrompt").value = "";
+        }
+
+        window.onload = () => {
+            checkHealth();
+            refreshDocList();
+        };
+    </script>
+</body>
+</html>
